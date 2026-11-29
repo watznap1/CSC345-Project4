@@ -7,6 +7,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <pthread.h>
+#include <time.h>
 
 #define PORT_NUM 1004
 
@@ -16,11 +17,21 @@ void error(const char *msg)
 	exit(1);
 }
 
+const char* COLORS[] = {
+	"\033[31m", // Red
+	"\033[32m", // Green
+	"\033[33m", // Yellow
+	"\033[34m", // Blue
+	"\033[36m"  // Cyan
+};
+#define NUM_COLORS 5
+
 typedef struct _USR {
 	int clisockfd;		// socket file descriptor
 	struct _USR* next;	// for linked list queue
 	char listIP[INET_ADDRSTRLEN];	// holds ip to print client list
 	char username[20];
+	int color;
 } USR;
 
 USR *head = NULL;
@@ -46,6 +57,19 @@ void clientList () {
 	printf("\n\n");
 }
 
+int pick_color() {
+	int used[NUM_COLORS] = {0};
+	for (USR* cur = head; cur != NULL; cur = cur->next) {
+		if (cur->color >= 0 && cur->color < NUM_COLORS) used[cur->color] = 1;
+	}
+	int c = rand() % NUM_COLORS;
+	for (int i = 0; i < NUM_COLORS; i++) {
+		int index = (c + i) % NUM_COLORS;
+		if (!used[index]) return index;
+	}
+	return c;
+}
+
 void add_tail(int newclisockfd, char* listIP)
 {
 	if (head == NULL) {
@@ -64,6 +88,8 @@ void add_tail(int newclisockfd, char* listIP)
 	tail->listIP[INET_ADDRSTRLEN - 1] = '\0';
 
 	tail->username[0] = '\0';
+	tail->color = -1;
+	tail->color = pick_color();
 }
 
 void set_username(int clisockfd, char *name) {
@@ -144,8 +170,10 @@ void broadcast(int fromfd, char* message)
 			char buffer[512];
 			memset(buffer, 0, sizeof(buffer));
 
+			int sender_color = sender->color;
+
 			// prepare message
-			snprintf(buffer, sizeof(buffer), "[%s (%s)] %s", sender_name, sender_ip, message);
+			snprintf(buffer, sizeof(buffer), "%s[%s (%s)] %s\033[0m\n", COLORS[sender_color], sender_name, sender_ip, message);
 			int nmsg = strlen(buffer);
 
 			// send!
@@ -218,6 +246,7 @@ void* thread_main(void* args)
 	username[sizeof(username) - 1] = '\0';
 
 	char cli_ip[INET_ADDRSTRLEN] = "0.0.0.0";
+	int cli_color = 0;
 
 	pthread_mutex_lock(&client_list_mutex);
 	set_username(clisockfd, username);
@@ -228,6 +257,7 @@ void* thread_main(void* args)
 		if (cur->clisockfd == clisockfd) {
 			strncpy(cli_ip, cur->listIP, INET_ADDRSTRLEN - 1);
 			cli_ip[INET_ADDRSTRLEN - 1] = '\0';
+			cli_color = cur->color;
 			break;
 		}
 		cur = cur->next;
@@ -238,7 +268,7 @@ void* thread_main(void* args)
 
 	// send join message
 	char join_msg[512];
-	snprintf(join_msg, sizeof(join_msg), "%s (%s) joined the chat room!\n", username, cli_ip);
+	snprintf(join_msg, sizeof(join_msg), "%s%s (%s) joined the chat room!\033[0m\n", COLORS[cli_color], username, cli_ip);
 	broadcast_all(join_msg);
 
 	memset(buffer, 0, sizeof(buffer));
@@ -269,7 +299,7 @@ void* thread_main(void* args)
 
 	// disconnect announcment
 	char leave_msg[512];
-	snprintf(leave_msg, sizeof(leave_msg), "%s (%s) left the room!\n", username, cli_ip);
+	snprintf(leave_msg, sizeof(leave_msg), "%s%s (%s) left the room!\033[0m\n", COLORS[cli_color], username, cli_ip);
 	broadcast_all(leave_msg);
 
 	return NULL;
@@ -281,6 +311,8 @@ void* thread_main(void* args)
 
 int main(int argc, char *argv[])
 {
+	srand(time(NULL));
+
 	int sockfd = socket(AF_INET, SOCK_STREAM, 0);
 	if (sockfd < 0) error("ERROR opening socket");
 
