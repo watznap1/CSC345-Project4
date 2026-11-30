@@ -135,7 +135,7 @@ int main(int argc, char *argv[])
 		//loop to continue asking until the user types something
 		do
 		{
-			printf("Choose the room number or type 'new' to create a new room: ");
+			printf("Choose the room number or type [new] to create a new room: ");
 			fflush(stdout);
 			
 			memset(my_request, 0, sizeof(my_request));
@@ -176,7 +176,7 @@ int main(int argc, char *argv[])
 
 	if (strcmp(my_request, "new") == 0 || strcmp (my_request, "list") == 0)
 	{
-		printf("Connected to %s with the new room number %d\n", argv[1], room);
+		printf("Connected to %s with new room number %d\n", argv[1], room);
 	}
 	else
 	{
