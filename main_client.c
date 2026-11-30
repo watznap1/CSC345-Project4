@@ -21,6 +21,7 @@ typedef struct _ThreadArgs {
 	int clisockfd;
 } ThreadArgs;
 
+//recieve thread = prints everything the server sends
 void* thread_main_recv(void* args)
 {
 	pthread_detach(pthread_self());
@@ -35,15 +36,16 @@ void* thread_main_recv(void* args)
 	while (1) {
 		memset(buffer, 0, sizeof(buffer));
 		n = recv(sockfd, buffer, 511, 0);
-		if (n <= 0) break;
+		if (n <= 0) break; //when the server closes connection
 
-		printf("\n%s", buffer);
+		printf("%s\n", buffer); 
 		fflush(stdout);
 	}
 
 	return NULL;
 }
 
+//send thread = reads what the user types and sends it to the server
 void* thread_main_send(void* args)
 {
 	int sockfd = ((ThreadArgs*) args)->clisockfd;
@@ -66,6 +68,9 @@ void* thread_main_send(void* args)
 		if (n < 0) error("ERROR writing to socket");
 
 		if (n == 0) break; // we stop transmission when user type empty string
+
+		printf("\n");
+		fflush(stdout);
 	}
 
 	return NULL;
@@ -73,7 +78,11 @@ void* thread_main_send(void* args)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 2) error("Please speicify hostname");
+	if (argc < 2)
+	{
+		printf("Usage: %s <server IP> [new | room number]\n", argv[0]);
+		return 1;
+	}
 
 	int sockfd = socket(AF_INET, SOCK_STREAM, 0);
 	if (sockfd < 0) error("ERROR opening socket");
@@ -90,6 +99,89 @@ int main(int argc, char *argv[])
 	int status = connect(sockfd, 
 			(struct sockaddr *) &serv_addr, slen);
 	if (status < 0) error("ERROR connecting");
+
+	//use the 3rd arguement if given. If not asks the server for room list
+	char my_request[32];
+	memset(my_request, 0, sizeof(my_request));
+	if (argc >= 3)
+	{
+		strncpy(my_request, argv[2], sizeof(my_request) - 1);
+
+	}
+	else
+	{
+		strcpy(my_request, "list");
+	}
+
+	send (sockfd, my_request, strlen(my_request), 0);
+
+	char reply[512];
+	memset(reply, 0, sizeof(reply));
+
+	int n = recv(sockfd, reply, sizeof(reply) - 1, 0);
+
+	if (n <= 0)
+	{
+		printf("Server closed the connection\n");
+		close(sockfd);
+		return 1;
+	}
+
+	if (strncmp(reply, "ROOMS", 5) == 0)
+	{
+		printf("Server says following options are available:\n");
+		printf("%s", reply + 6);
+
+		//loop to continue asking until the user types something
+		do
+		{
+			printf("Choose the room number or type 'new' to create a new room: ");
+			fflush(stdout);
+			
+			memset(my_request, 0, sizeof(my_request));
+
+			if ( fgets(my_request, sizeof(my_request), stdin) == NULL)
+			{
+				close(sockfd);
+				return 0;
+			}
+
+			my_request[strcspn(my_request, "\r\n")] = '\0';
+			
+		} while (strlen(my_request) == 0);
+
+		send(sockfd, my_request, strlen(my_request), 0);
+
+		memset(reply, 0, sizeof(reply));
+		n = recv(sockfd, reply, sizeof(reply) - 1, 0);
+
+		if ( n <= 0)
+		{
+			printf("Server closed the connection\n");
+			close(sockfd);
+			return 1;
+		}
+		
+	}
+
+	
+	if (strncmp(reply, "OK", 2) != 0) //anything other than OK means the server refused us
+	{
+		printf("Could not join: %s", reply + 5); //akip fail
+		close(sockfd);
+		return 1;
+	}
+
+	int room = atoi(reply + 3); //skip ok
+
+	if (strcmp(my_request, "new") == 0 || strcmp (my_request, "list") == 0)
+	{
+		printf("Connected to %s with the new room number %d\n", argv[1], room);
+	}
+	else
+	{
+		printf("Connected to %s in room %d\n", argv[1], room);
+	}
 
 	char username[20];
 	memset(username, 0, sizeof(username));
@@ -110,7 +202,7 @@ int main(int argc, char *argv[])
 		error("error");
 	}
 
-
+	//two threads so we can both type and recieve messages at the same time
 	pthread_t tid1;
 	pthread_t tid2;
 
