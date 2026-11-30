@@ -276,7 +276,7 @@ void* thread_main(void* args) //runs once per client: room handshake > username 
 			if (room_count[i] > 0)
 			{
 				char line[64];
-				snprintf(line, sizeof(line), "room %d: %d %s\n", i, room_count[i], room_count[i] == 1 ? "user" : "users");
+				snprintf(line, sizeof(line), "Room %d: %d %s\n", i, room_count[i], room_count[i] == 1 ? "person" : "people");
 				strcat(room_list, line);
 				rooms_available++;
 			}
