@@ -9,7 +9,7 @@
 #include <pthread.h>
 #include <time.h>
 
-#define PORT_NUM 1004
+#define PORT_NUM 2000
 #define maximum_rooom_nums 3
 
 int room_count[maximum_rooom_nums + 1]; //num of users in each room up to a max of 3. 0 = no room exist
